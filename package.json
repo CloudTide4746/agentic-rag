@@ -10,6 +10,7 @@
     "web:build": "npm --prefix apps/web run build",
     "web:test:e2e": "npm --prefix apps/web run test:e2e",
     "go:dev": "cd apps/api && go run ./cmd/api -config config.yaml",
+    "agent:dev": "cd backend && .venv\\Scripts\\python.exe run.py",
     "api:test": "cd apps/api && go test ./...",
     "api:vet": "cd apps/api && go vet ./...",
     "api:build": "cd apps/api && go build ./cmd/api ./cmd/worker",

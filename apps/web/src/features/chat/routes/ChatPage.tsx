@@ -46,8 +46,8 @@ export default function ChatPage() {
     }
   }
 
-  return <div className="grid min-h-[70vh] gap-4 p-4 md:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[220px_minmax(0,1fr)_300px]">
-    <aside aria-label="会话列表">
+  return <div className="tf-chat">
+    <aside aria-label="会话列表" className="tf-chat-sessions">
       <h1>最近会话</h1>
       <button type="button" disabled={busy} onClick={() => void newSession()}>{actions.create.isPending ? '正在创建…' : '新建会话'}</button>
       <RequestState pending={sessions.isPending} error={sessions.error} retry={() => sessions.refetch()} />
@@ -60,18 +60,18 @@ export default function ChatPage() {
       {sessions.data ? <Pagination page={page} total={sessions.data.total} pageSize={sessionPageSize} onPage={setPage} /> : null}
     </aside>
 
-    <section aria-label="智能问答" className="min-w-0 space-y-4">
+    <section aria-label="智能问答" className="tf-chat-conversation min-w-0 space-y-4">
       <h2>{current?.title || '智能问答'}</h2>
       {!sessionId ? <p>选择或新建会话后提问。</p> : <RequestState pending={messages.isPending} error={messages.error} retry={() => messages.refetch()} />}
       {sessionId && messages.data?.length === 0 ? <p>发送第一个问题，开始这个会话。</p> : null}
-      {messages.data?.map(message => <article key={message.id} className="rounded border border-slate-700 p-3">
+      {messages.data?.map(message => <article key={message.id} className={`tf-message${message.role === 'user' ? ' tf-message-user' : ''}`}>
         <p>{message.role === 'user' ? '你' : 'Agent'} · {new Date(message.created_at).toLocaleString()}</p>
         <p className="whitespace-pre-wrap">{message.content}</p>
         {message.citations?.map((citation, index) => <p key={`${citation.doc_name}-${citation.chunk_no}-${index}`}>
           [{index + 1}] {citation.doc_name} · {citation.section_path} · 切片 {citation.chunk_no}
         </p>)}
       </article>)}
-      {stream.streamSessionId === sessionId && stream.question ? <article className="rounded border border-cyan-800 p-3" aria-label="本次运行">
+      {stream.streamSessionId === sessionId && stream.question ? <article className="tf-message" aria-label="本次运行">
         <p>本次提问：{stream.question}</p>
         <p className="whitespace-pre-wrap" aria-live="polite">{stream.streamingText || (stream.streaming ? '等待 Agent 返回…' : '尚未收到回答')}</p>
         {stream.streamCitations.map((citation, index) => <p key={`${citation.doc_name}-${index}`}>[{index + 1}] {citation.doc_name} · 切片 {citation.chunk_no}</p>)}
@@ -81,13 +81,13 @@ export default function ChatPage() {
       <form aria-label="问答输入" onSubmit={event => void submit(event)}>
         <label htmlFor="chat-question">输入问题</label>
         <textarea id="chat-question" className="block w-full border border-slate-600 p-2" rows={4} maxLength={4000} value={question} onChange={event => setQuestion(event.target.value)} onKeyDown={keyboard} disabled={busy || !sessionId || messages.isError || messages.isPending} />
-        <button type="submit" disabled={busy || !sessionId || !question.trim() || messages.isError || messages.isPending}>发送</button>
+        <button className="tf-button tf-button-primary" type="submit" disabled={busy || !sessionId || !question.trim() || messages.isError || messages.isPending}>发送</button>
         {stream.streaming ? <button type="button" onClick={stream.stopStream}>停止接收</button> : null}
         <p>Enter 发送 · Shift+Enter 换行</p>
       </form>
     </section>
 
-    <aside aria-label="决策链" className="min-w-0">
+    <aside aria-label="决策链" className="tf-chat-details min-w-0">
       <h2>决策链</h2>
       <ol>{[...stream.cards, ...(stream.pendingCard ? [stream.pendingCard] : [])].map(card => <li key={card.uid} className="border-b border-slate-700 py-2">
         <p>{card.type} · {card.status === 'pending' ? '进行中' : card.status === 'warn' ? '需关注' : '完成'} · {card.elapsedMs}ms</p>

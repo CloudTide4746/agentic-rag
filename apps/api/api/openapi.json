@@ -41,6 +41,14 @@
         ],
         "operationId": "registerUser",
         "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFGuard"
+          },
+          {
+            "$ref": "#/components/parameters/AuthOrigin"
+          }
+        ],
         "summary": "Register a user",
         "requestBody": {
           "required": true,
@@ -80,6 +88,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         }
       }
@@ -91,6 +102,14 @@
         ],
         "operationId": "loginUser",
         "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFGuard"
+          },
+          {
+            "$ref": "#/components/parameters/AuthOrigin"
+          }
+        ],
         "summary": "Log in and issue an access token",
         "requestBody": {
           "required": true,
@@ -105,6 +124,11 @@
         "responses": {
           "200": {
             "description": "Authenticated user and bearer token",
+            "headers": {
+              "Set-Cookie": {
+                "$ref": "#/components/headers/RefreshCookie"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -130,6 +154,174 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "currentUser",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Read the current enabled user",
+        "responses": {
+          "200": {
+            "description": "Current user; Cache-Control no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/User"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "refreshSession",
+        "security": [
+          {
+            "RefreshCookie": []
+          }
+        ],
+        "summary": "Rotate the refresh cookie and issue a 15-minute access token",
+        "description": "Absolute session expiry is 7 days from login. Concurrent use of the preceding credential within 5 seconds returns REFRESH_CONFLICT (409); later replay revokes that session. No cookie is changed on failure.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFGuard"
+          },
+          {
+            "$ref": "#/components/parameters/AuthOrigin"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Renewed session; Cache-Control no-store",
+            "headers": {
+              "Set-Cookie": {
+                "$ref": "#/components/headers/RefreshCookie"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/LoginResponse"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/RefreshConflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "logoutSession",
+        "security": [],
+        "summary": "Revoke the cookie session and clear the cookie; already logged out is successful",
+        "description": "Uses an optional refresh cookie. Storage failure returns 503 and leaves the cookie for explicit retry. A replaced session cannot revoke the new login.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFGuard"
+          },
+          {
+            "$ref": "#/components/parameters/AuthOrigin"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revoked or already absent; refresh cookie expired",
+            "headers": {
+              "Set-Cookie": {
+                "$ref": "#/components/headers/RefreshCookie"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
           }
         }
       }
@@ -1131,13 +1323,45 @@
   },
   "components": {
     "securitySchemes": {
+      "RefreshCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "teamflow_refresh"
+      },
       "BearerAuth": {
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT"
       }
     },
+    "headers": {
+      "RefreshCookie": {
+        "description": "Host-only HttpOnly SameSite=Lax cookie; Path=/api/v1/auth; Secure in production. Never exposed in JSON.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
     "parameters": {
+      "CSRFGuard": {
+        "name": "X-CSRF-Guard",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "const": "1"
+        }
+      },
+      "AuthOrigin": {
+        "name": "Origin",
+        "in": "header",
+        "required": true,
+        "description": "Must exactly match a configured trusted origin.",
+        "schema": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
       "ID": {
         "name": "id",
         "in": "path",
@@ -1180,6 +1404,26 @@
       }
     },
     "responses": {
+      "AuthUnavailable": {
+        "description": "AUTH_UNAVAILABLE; authentication storage is unavailable, retry without treating it as logout",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "RefreshConflict": {
+        "description": "REFRESH_CONFLICT; concurrent rotation, bounded retry with the current cookie",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
       "Success": {
         "description": "Successful operation; the data field contains the route response.",
         "content": {
@@ -1397,11 +1641,16 @@
         "type": "object",
         "required": [
           "token",
-          "user"
+          "user",
+          "expires_at"
         ],
         "properties": {
           "token": {
             "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
           },
           "user": {
             "$ref": "#/components/schemas/User"

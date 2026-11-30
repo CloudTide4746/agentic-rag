@@ -9,7 +9,6 @@ import {
   useLocation,
   type RouteObject,
 } from "react-router";
-import { AppLayout as AdminLayout } from "../features/layout/index";
 import { AppLayout, type AppLayoutProps } from "../features/platform/index";
 import { LoginPage, RequireAuth } from "../features/auth";
 import { AppProviders } from './Providers';
@@ -33,7 +32,7 @@ import { ProjectDetailPage } from "../features/projects";
 import { ProjectListPage } from "../features/projects";
 import { TaskDetailPage } from "../features/tasks";
 import { TaskListPage } from "../features/tasks";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 
 const PlatformDashboardPage = lazy(
   () => import("../features/platform/routes/PlatformDashboardPage"),
@@ -58,10 +57,10 @@ function NotFound() {
       <p className='font-mono text-xs tracking-[0.24em] text-cyan-400'>
         404 · NOT FOUND
       </p>
-      <h1 className='mt-3 text-2xl font-semibold text-slate-100'>页面不存在</h1>
+      <h1 className='mt-3 text-2xl font-semibold'>页面不存在</h1>
       <p className='mt-2 text-sm text-slate-400'>这个地址没有对应的页面。</p>
       <NavLink
-        className='mt-6 rounded-lg border border-cyan-500/40 bg-cyan-400/10 px-4 py-2 text-sm text-cyan-200 hover:bg-cyan-400/20'
+        className='tf-button mt-6'
         to='/chat'
       >
         返回智能问答
@@ -71,7 +70,9 @@ function NotFound() {
 }
 
 function AdminShell({ children }: AppLayoutProps) {
-  return <AdminLayout>{children}</AdminLayout>;
+  const { pathname } = useLocation();
+  if (pathname === '/chat' || pathname === '/admin/kb') return <RequireAuth><AppLayout>{children}</AppLayout></RequireAuth>;
+  return <AppLayout>{children}</AppLayout>;
 }
 
 function AppShell({ children }: AppLayoutProps) {
@@ -86,10 +87,11 @@ function AppShell({ children }: AppLayoutProps) {
  */
 function Page({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
+  const reducedMotion = useReducedMotion();
   return (
     <motion.div
       key={pathname}
-      initial={{ opacity: 0, y: 8 }}
+      initial={reducedMotion ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.18, ease: "easeOut" }}
     >
@@ -112,7 +114,7 @@ const routes: RouteObject[] = [
         path: "chat",
         element: (
           <Page>
-            <RequireAuth><ChatPage /></RequireAuth>
+            <ChatPage />
           </Page>
         ),
       },

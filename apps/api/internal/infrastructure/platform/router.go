@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	authhandler "teamflow/internal/auth/handler"
@@ -16,6 +17,9 @@ import (
 	"teamflow/internal/infrastructure/httpx"
 	"teamflow/internal/infrastructure/middleware"
 	security "teamflow/internal/infrastructure/security"
+	knowledgehandler "teamflow/internal/knowledge/handler"
+	knowledgerepo "teamflow/internal/knowledge/repository"
+	knowledgeservice "teamflow/internal/knowledge/service"
 	projecthandler "teamflow/internal/project/handler"
 	projectrepo "teamflow/internal/project/repository"
 	projectservice "teamflow/internal/project/service"
@@ -66,13 +70,14 @@ func NewRouter(ctx context.Context, logger *zap.Logger, cfg config.Config) (*gin
 	}
 
 	//初始化服务层, 并注册路由, 并初始化中间件
-	var authApp authhandler.AuthHandler = authservice.NewAuthService(authrepo.NewUserRepository(db), authrepo.NewRedisSessions(redisClient), tokens)
+	var authApp authhandler.AuthHandler = authservice.NewSessionService(authrepo.NewUserRepository(db), authrepo.NewRedisSessions(redisClient), tokens)
 	teamService := teamservice.NewTeamService(teamrepo.NewTeamRepository(db))
 	projectService := projectservice.NewProjectService(projectrepo.NewProjectRepository(db), teamService)
 	taskService := taskservice.NewTaskService(taskrepo.NewTaskRepository(db), projectService)
 	// The chat module owns the platform session mapping only; Agent-owned
 	// conversation data stays behind AgentClient (ADR-0003).
 	var chats chathandler.ChatHandler = chatservice.NewChatService(chatrepo.NewSessionRepository(db), chatrepo.NewAgentClient(cfg.Agent.BaseURL, cfg.Agent.Token))
+	knowledgeApp := knowledgeservice.New(knowledgerepo.New(db), knowledgerepo.NewRuntime(cfg.Agent.BaseURL, cfg.Agent.Token))
 
 	//初始化路由
 	router := gin.New()
@@ -88,7 +93,7 @@ func NewRouter(ctx context.Context, logger *zap.Logger, cfg config.Config) (*gin
 	api := router.Group("/api/v1")
 
 	//注册路由
-	auth := authhandler.New(authApp)
+	auth := authhandler.New(authApp, authhandler.CookieConfig{AllowedOrigins: strings.Split(cfg.Auth.AllowedOrigins, ","), AllowInsecure: cfg.Auth.AllowInsecureCookies})
 	auth.Register(api)
 	protected := api.Group("")
 	protected.Use(middleware.Authenticate(authApp))
@@ -97,6 +102,7 @@ func NewRouter(ctx context.Context, logger *zap.Logger, cfg config.Config) (*gin
 	projecthandler.New(projectService).Register(protected)
 	taskhandler.New(taskService).Register(protected)
 	chathandler.New(chats).Register(protected)
+	knowledgehandler.New(knowledgeApp).Register(protected)
 
 	return router, &RouterResources{SQLClose: sqlDB.Close, Redis: redisClient}, nil
 }

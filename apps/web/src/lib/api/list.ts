@@ -3,6 +3,7 @@
 import type { ApiResponse } from "../../types/api";
 import type { SseEvent } from "../../types/legacy";
 import { SseParser } from "./sseParser";
+import { withSessionLock } from "../../shared/lib/sessionBrowser";
 import type {
   AskReq,
   AuthResp,
@@ -32,10 +33,23 @@ export type { ApiResponse };
 
 const API_BASE = "/api/v1";
 let accessToken: string | undefined;
+let tokenExpiresAt = Number.POSITIVE_INFINITY;
+let renewSession: (() => Promise<void>) | undefined;
+let refreshFlight: Promise<ApiResponse<AuthResp>> | undefined;
 let sessionController = new AbortController();
 const expiryListeners = new Set<() => void>();
 
 type ApiEnvelope<T> = ApiResponse<T>;
+
+/** Composition installs renewal without importing the auth feature here. */
+export function installSessionRenewal(renew: () => Promise<void>): () => void {
+  renewSession = renew;
+  return () => { if (renewSession === renew) renewSession = undefined; };
+}
+
+async function prepareSession(): Promise<void> {
+  if (accessToken && Date.now() >= tokenExpiresAt - 30_000 && renewSession) await renewSession();
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -91,18 +105,25 @@ async function readError(response: Response): Promise<ApiError> {
   return new ApiError(fallback, response.status, "HTTP_ERROR");
 }
 
-async function request<T>(
+export async function request<T>(
   path: string,
   init: RequestInit = {},
   decode: (value: unknown) => T,
+  retried = false,
 ): Promise<ApiEnvelope<T>> {
+  const lifetime = sessionController.signal;
+  const protectedRequest = !path.startsWith("/auth/") || path === "/auth/me";
+  if (protectedRequest) await prepareSession();
+  lifetime.throwIfAborted();
+  init.signal?.throwIfAborted();
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
-  if (init.body !== undefined && !headers.has("Content-Type")) {
+  if (init.body !== undefined && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  const token = !path.startsWith("/auth/") ? accessToken : undefined;
-  const signal = requestSignal(init.signal);
+  if (path.startsWith("/auth/") && init.method === "POST") headers.set("X-CSRF-Guard", "1");
+  const token = protectedRequest ? accessToken : undefined;
+  const signal = AbortSignal.any([requestSignal(init.signal), AbortSignal.timeout(15_000)]);
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
@@ -116,7 +137,15 @@ async function request<T>(
   if (!response.ok) {
     const error = await readError(response);
     signal.throwIfAborted();
-    if (response.status === 401) expireSession(token);
+    if (response.status === 401 && error.code === "UNAUTHENTICATED" && protectedRequest) {
+      if (!retried && renewSession) {
+        await renewSession();
+        signal.throwIfAborted();
+        if ((init.method ?? "GET") === "GET") return request(path, init, decode, true);
+        throw new ApiError("登录状态已更新，请重新提交本次操作。", 401, "RESUBMIT_REQUIRED", error.requestId);
+      }
+      expireSession(token);
+    }
     throw error;
   }
 
@@ -180,7 +209,9 @@ function user(value: unknown): User {
 
 function auth(value: unknown): AuthResp {
   const v = record(value);
-  return { token: id(v.token), user: user(v.user) };
+  const expires = string(v.expires_at);
+  if (!Number.isFinite(Date.parse(expires)) || Date.parse(expires) <= Date.now()) throw new TypeError("Invalid token expiry");
+  return { token: id(v.token), user: user(v.user), expires_at: expires };
 }
 
 function team(value: unknown): Team {
@@ -278,15 +309,22 @@ export function setAccessToken(token: string): void {
   if (typeof token !== "string") throw new TypeError("token 必须是字符串");
   const normalized = token.trim();
   if (!normalized) throw new TypeError("token 不能为空");
-  clearAccessToken();
   accessToken = normalized;
+  tokenExpiresAt = Number.POSITIVE_INFINITY;
 }
 
 /** 清理当前页面内存中的 Bearer token。 */
 export function clearAccessToken(): void {
   accessToken = undefined;
+  tokenExpiresAt = Number.POSITIVE_INFINITY;
+  refreshFlight = undefined;
   sessionController.abort();
   sessionController = new AbortController();
+}
+
+export function acceptAuthSession(value: AuthResp): void {
+  setAccessToken(value.token);
+  tokenExpiresAt = Date.parse(value.expires_at);
 }
 
 /** POST /api/v1/auth/register */
@@ -303,20 +341,55 @@ export async function login(
   signal?: AbortSignal,
 ): Promise<ApiResponse<AuthResp>> {
   const lifecycleSignal = sessionController.signal;
-  const response = await request<AuthResp>(
-    "/auth/login",
-    jsonBody("POST", body, signal),
-    auth,
-  );
+  const response = await withSessionLock(() => {
+    lifecycleSignal.throwIfAborted();
+    signal?.throwIfAborted();
+    return request<AuthResp>("/auth/login", jsonBody("POST", body, signal), auth);
+  });
   lifecycleSignal.throwIfAborted();
   signal?.throwIfAborted();
-  setAccessToken(response.data.token);
+  acceptAuthSession(response.data);
   return response;
 }
 
+/** A single in-flight recovery is shared even under Strict Mode. */
+export function refreshSession(): Promise<ApiResponse<AuthResp>> {
+  if (refreshFlight) return refreshFlight;
+  const lifetime = sessionController.signal;
+  const flight = withSessionLock(async () => {
+    for (let attempt = 0; ; attempt += 1) {
+      lifetime.throwIfAborted();
+      try {
+        const response = await request("/auth/refresh", { method: "POST", signal: lifetime }, auth);
+        lifetime.throwIfAborted();
+        setAccessToken(response.data.token);
+        tokenExpiresAt = Date.parse(response.data.expires_at);
+        return response;
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.code !== "REFRESH_CONFLICT" || attempt >= 2) throw error;
+        await new Promise<void>(resolve => setTimeout(resolve, 150));
+      }
+    }
+  });
+  refreshFlight = flight;
+  void flight.finally(() => { if (refreshFlight === flight) refreshFlight = undefined; }).catch(() => undefined);
+  return flight;
+}
+
+export function logoutSession(): Promise<ApiResponse<EmptyResp>> {
+  const lifetime = sessionController.signal;
+  return withSessionLock(() => {
+    lifetime.throwIfAborted();
+    return request("/auth/logout", { method: "POST", signal: lifetime }, empty);
+  });
+}
+
+export function currentUser(signal?: AbortSignal): Promise<ApiResponse<User>> {
+  return request("/auth/me", { signal }, user);
+}
+
 /**
- * There is no public authenticate endpoint; authentication is enforced by the
- * protected API middleware. Supply the in-memory token to subsequent calls.
+ * Compatibility alias for callers supplying an in-memory bearer token.
  */
 export { setAccessToken as authenticate };
 
@@ -518,6 +591,10 @@ export async function ask(
   onEvent: (event: SseEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {
+  const lifetime = sessionController.signal;
+  await prepareSession();
+  lifetime.throwIfAborted();
+  signal?.throwIfAborted();
   const headers = new Headers({
     Accept: "text/event-stream",
     "Content-Type": "application/json",

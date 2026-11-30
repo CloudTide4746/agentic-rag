@@ -32,8 +32,9 @@ type TokenSigner interface {
 	Parse(token string) (*TokenClaims, error)
 }
 type TokenClaims struct {
-	UserID   uint
-	Username string
+	UserID    uint
+	Username  string
+	SessionID string
 }
 
 type AuthService struct {
@@ -68,6 +69,26 @@ func (s *AuthService) Register(ctx context.Context, req *handler.RegisterReq) (*
 
 // Login 验证用户名和密码，签发访问令牌并保存登录会话。
 func (s *AuthService) Login(ctx context.Context, req *handler.LoginReq) (*handler.AuthResp, error) {
+	user, err := s.verifyLogin(ctx, req)
+	if err != nil {
+		return nil, err
+	}
+	expiresAt := time.Now().UTC().Add(TokenTTL)
+	userID, err := strconv.ParseUint(user.ID, 10, 64)
+	if err != nil || userID == 0 {
+		return nil, fmt.Errorf("invalid user identity: %w", faults.ErrConflict)
+	}
+	token, err := s.tokens.Sign(uint(userID), user.Username, expiresAt)
+	if err != nil {
+		return nil, fmt.Errorf("sign access token: %w", err)
+	}
+	if err := s.sessions.Put(ctx, uint(userID), token, TokenTTL); err != nil {
+		return nil, fmt.Errorf("save login session: %w", err)
+	}
+	return &handler.AuthResp{Token: token, User: *user, ExpiresAt: expiresAt}, nil
+}
+
+func (s *AuthService) verifyLogin(ctx context.Context, req *handler.LoginReq) (*auth.User, error) {
 	// 验证登录请求，从请求体中获取用户名和密码
 	if req == nil || strings.TrimSpace(req.Username) == "" || req.Password == "" {
 		return nil, fmt.Errorf("username and password are required: %w", faults.ErrValidation)
@@ -83,19 +104,7 @@ func (s *AuthService) Login(ctx context.Context, req *handler.LoginReq) (*handle
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)) != nil {
 		return nil, fmt.Errorf("invalid username or password: %w", faults.ErrUnauthenticated)
 	}
-	expiresAt := time.Now().UTC().Add(TokenTTL)
-	userID, err := strconv.ParseUint(user.ID, 10, 64)
-	if err != nil || userID == 0 {
-		return nil, fmt.Errorf("invalid user identity: %w", faults.ErrConflict)
-	}
-	token, err := s.tokens.Sign(uint(userID), user.Username, expiresAt)
-	if err != nil {
-		return nil, fmt.Errorf("sign access token: %w", err)
-	}
-	if err := s.sessions.Put(ctx, uint(userID), token, TokenTTL); err != nil {
-		return nil, fmt.Errorf("save login session: %w", err)
-	}
-	return &handler.AuthResp{Token: token, User: *user}, nil
+	return user, nil
 }
 
 // Authenticate 校验访问令牌及其当前登录会话，返回已认证的用户身份。

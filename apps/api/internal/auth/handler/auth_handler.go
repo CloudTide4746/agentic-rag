@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"time"
 
 	"teamflow/internal/auth"
 )
@@ -16,8 +17,23 @@ type LoginReq struct {
 	Password string `json:"password"`
 }
 type AuthResp struct {
-	Token string    `json:"token"`
-	User  auth.User `json:"user"`
+	Token     string    `json:"token"`
+	User      auth.User `json:"user"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// SessionResult keeps the refresh credential out of JSON and public logs.
+type SessionResult struct {
+	Response          AuthResp
+	RefreshCredential string    `json:"-"`
+	RefreshExpiresAt  time.Time `json:"-"`
+}
+
+type SessionHandler interface {
+	LoginSession(context.Context, *LoginReq) (*SessionResult, error)
+	Refresh(context.Context, string) (*SessionResult, error)
+	Logout(context.Context, string) error
+	CurrentUser(context.Context, string) (*auth.User, error)
 }
 
 type AuthHandler interface {

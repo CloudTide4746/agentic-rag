@@ -14,6 +14,7 @@ from ..es import elastic
 from ..agent.embeddings import embed_texts
 from .chunker import chunk_blocks
 from .parsers import parse_file
+from .document_lock import DocumentBusy, document_lock
 
 logger = logging.getLogger("agentic.ingestion")
 
@@ -25,8 +26,10 @@ def validate_upload(file_name: str, size: int) -> str:
     ext = file_name.rsplit(".", 1)[-1].lower() if "." in file_name else ""
     if ext not in ALLOWED_TYPES:
         raise ValueError(f"不支持的文件类型 .{ext}（允许：md / txt / pdf / docx）")
-    if size > MAX_SIZE:
+    if size <= 0 or size > MAX_SIZE:
         raise ValueError("文件大小超过 20MB 上限")
+    if len(file_name) > 200 or any(char in file_name for char in ("/", "\\", "\x00")):
+        raise ValueError("文件名无效或过长")
     return ext
 
 
@@ -61,6 +64,14 @@ async def _set_status(doc_id: int, status: str, error_msg: str | None = None, ch
 
 
 async def process_document(doc_id: int) -> None:
+    try:
+        async with document_lock(doc_id):
+            await _process_document(doc_id)
+    except DocumentBusy:
+        logger.info("文档 %s 已有处理任务，本次不重复执行", doc_id)
+
+
+async def _process_document(doc_id: int) -> None:
     """异步入库流水线（上传后由 BackgroundTasks 触发；失败可重试）"""
     doc = await db.aquery_one("SELECT * FROM kb_document WHERE id=%s", (doc_id,))
     if doc is None:
@@ -133,8 +144,10 @@ async def reset_for_retry(kb_id: int, doc_id: int) -> dict:
     doc = await db.aquery_one("SELECT * FROM kb_document WHERE id=%s AND kb_id=%s", (doc_id, kb_id))
     if doc is None:
         raise ValueError("文档不存在")
-    if doc["status"] != "failed":
-        raise ValueError("仅失败文档可重试")
+    # The caller holds the named lock: a processing row here is stale after
+    # process shutdown, and can be recovered without racing an active worker.
+    if doc["status"] not in ("failed", "parsing", "chunking", "embedding"):
+        raise ValueError("仅失败或已中断的处理任务可重试")
     await _set_status(doc_id, "parsing")
     doc = await db.aquery_one("SELECT * FROM kb_document WHERE id=%s", (doc_id,))
     return doc  # type: ignore[return-value]

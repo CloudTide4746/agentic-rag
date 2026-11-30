@@ -33,6 +33,13 @@ func (userRecord) TableName() string { return "users" }
 
 type UserRepository struct{ db *gorm.DB }
 
+func userReadError(err error) error {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return faults.ErrNotFound
+	}
+	return fmt.Errorf("find user: %w", err)
+}
+
 // NewUserRepository 创建使用指定数据库连接的用户仓库。
 func NewUserRepository(db *gorm.DB) *UserRepository { return &UserRepository{db: db} }
 

@@ -15,8 +15,9 @@ import (
 type JWTSigner struct{ secret []byte }
 
 type jwtClaims struct {
-	UserID   uint   `json:"user_id"`
-	Username string `json:"username"`
+	UserID    uint   `json:"user_id"`
+	Username  string `json:"username"`
+	SessionID string `json:"sid,omitempty"`
 	jwtlib.RegisteredClaims
 }
 
@@ -36,7 +37,12 @@ func NewJWTSigner(secret string) (*JWTSigner, error) {
 
 // Sign 使用 HS256 签发包含用户身份、签发者及有效期的 JWT。
 func (s *JWTSigner) Sign(userID uint, username string, expiresAt time.Time) (string, error) {
-	claims := &jwtClaims{UserID: userID, Username: username, RegisteredClaims: jwtlib.RegisteredClaims{Issuer: "agentic-rag", IssuedAt: jwtlib.NewNumericDate(time.Now().UTC()), ExpiresAt: jwtlib.NewNumericDate(expiresAt)}}
+	return s.SignSession(userID, username, "", expiresAt)
+}
+
+// SignSession binds the access token to a revocable server session.
+func (s *JWTSigner) SignSession(userID uint, username, sessionID string, expiresAt time.Time) (string, error) {
+	claims := &jwtClaims{UserID: userID, Username: username, SessionID: sessionID, RegisteredClaims: jwtlib.RegisteredClaims{Issuer: "agentic-rag", IssuedAt: jwtlib.NewNumericDate(time.Now().UTC()), ExpiresAt: jwtlib.NewNumericDate(expiresAt)}}
 	return jwtlib.NewWithClaims(jwtlib.SigningMethodHS256, claims).SignedString(s.secret)
 }
 
@@ -55,7 +61,7 @@ func (s *JWTSigner) Parse(raw string) (*service.TokenClaims, error) {
 	if !token.Valid || claims.UserID == 0 {
 		return nil, errors.New("invalid token")
 	}
-	return &service.TokenClaims{UserID: claims.UserID, Username: claims.Username}, nil
+	return &service.TokenClaims{UserID: claims.UserID, Username: claims.Username, SessionID: claims.SessionID}, nil
 }
 
 var _ service.TokenSigner = (*JWTSigner)(nil)

@@ -37,6 +37,10 @@ type Config struct {
 	JWT struct {
 		Secret string `yaml:"secret"`
 	} `yaml:"jwt"`
+	Auth struct {
+		AllowedOrigins       string `yaml:"allowed_origins"`
+		AllowInsecureCookies bool   `yaml:"allow_insecure_cookies"`
+	} `yaml:"auth"`
 	Agent struct {
 		BaseURL string `yaml:"base_url"`
 		Token   string `yaml:"internal_api_token"`
@@ -124,10 +128,18 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		{"DATABASE_DSN", &cfg.Database.DSN}, {"REDIS_ADDR", &cfg.Redis.Addr},
 		{"REDIS_PASSWORD", &cfg.Redis.Password}, {"JWT_SECRET", &cfg.JWT.Secret},
 		{"AGENT_BASE_URL", &cfg.Agent.BaseURL}, {"INTERNAL_API_TOKEN", &cfg.Agent.Token},
+		{"AUTH_ALLOWED_ORIGINS", &cfg.Auth.AllowedOrigins},
 	} {
 		if value, ok := lookup(binding.key); ok {
 			*binding.value = value
 		}
+	}
+	if value, ok := lookup("AUTH_ALLOW_INSECURE_COOKIES"); ok {
+		parsed, err := strconv.ParseBool(value)
+		if err != nil {
+			return errors.New("AUTH_ALLOW_INSECURE_COOKIES must be a boolean")
+		}
+		cfg.Auth.AllowInsecureCookies = parsed
 	}
 	if value, ok := lookup("REDIS_DB"); ok && value != "" {
 		db, err := strconv.Atoi(value)
@@ -141,6 +153,25 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 
 // validate 规范化并校验服务地址、数据库、Redis、JWT 和 Agent 配置。
 func (cfg *Config) validate() error {
+	if cfg.Auth.AllowInsecureCookies && cfg.Server.GinMode == "release" {
+		return errors.New("insecure auth cookies are forbidden in release mode")
+	}
+	origins := strings.Split(cfg.Auth.AllowedOrigins, ",")
+	for i, raw := range origins {
+		origin := strings.TrimSpace(raw)
+		if origin == "" {
+			continue
+		}
+		u, err := url.Parse(origin)
+		if err != nil || u.Hostname() == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.Opaque != "" || u.RawPath != "" || (u.Scheme != "https" && u.Scheme != "http") {
+			return errors.New("AUTH_ALLOWED_ORIGINS must contain HTTP(S) origins without paths")
+		}
+		if u.Scheme == "http" && (!cfg.Auth.AllowInsecureCookies || (u.Hostname() != "localhost" && u.Hostname() != "127.0.0.1" && u.Hostname() != "::1")) {
+			return errors.New("HTTP auth origins require explicit loopback development cookie configuration")
+		}
+		origins[i] = origin
+	}
+	cfg.Auth.AllowedOrigins = strings.Join(origins, ",")
 	cfg.Server.Addr = strings.TrimSpace(cfg.Server.Addr)
 	if !validAddress(cfg.Server.Addr, true) {
 		return errors.New("server.addr / API_ADDR must be host:port or :port (1-65535)")
