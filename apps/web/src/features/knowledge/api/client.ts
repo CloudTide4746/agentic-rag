@@ -3,7 +3,7 @@ import type { Chunk, Document, KnowledgeBase, Page } from '../types'
 
 function record(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new TypeError('无效对象')
-  return value
+  return value as Record<string, unknown>
 }
 function text(value: unknown): string { if (typeof value !== 'string') throw new TypeError('无效文本'); return value }
 function count(value: unknown): number { if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw new TypeError('无效计数'); return value }

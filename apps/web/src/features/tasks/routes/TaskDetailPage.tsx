@@ -41,11 +41,11 @@ function TaskEditor({ userId, teamId, projectId, taskId, task, reload, reloading
   userId: string | undefined; teamId: number; projectId: number; taskId: number; task: Task; reload: () => void; reloading: boolean
 }) {
   const navigate = useNavigate()
-  const { update, remove } = useTaskMutations(userId, teamId, projectId, taskId)
+  const { update, remove, assign } = useTaskMutations(userId, teamId, projectId, taskId)
   const [error, setError] = useState<Error | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const busy = update.isPending || remove.isPending || reloading
-  const currentError = error ?? update.error ?? remove.error
+  const busy = update.isPending || remove.isPending || assign.isPending || reloading
+  const currentError = error ?? update.error ?? remove.error ?? assign.error
   const conflict = isTaskConflict(currentError)
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -76,7 +76,7 @@ function TaskEditor({ userId, teamId, projectId, taskId, task, reload, reloading
           <ReadonlyValue label="版本" value={String(task.version)} />
           <ReadonlyValue label="截止时间" value={task.due_date ? new Date(task.due_date).toLocaleString() : ''} />
         </dl>
-        <p className="tf-inline-note">状态与负责人只读；当前任务接口不支持状态流转和分配操作。</p>
+        <p className="tf-inline-note">状态暂不支持流转；负责人可由项目所有者或管理员分配。</p>
       </SectionPanel>
       <SectionPanel title="更新任务" className="tf-form-panel">
         <form onSubmit={save} aria-describedby="task-error">
@@ -95,6 +95,21 @@ function TaskEditor({ userId, teamId, projectId, taskId, task, reload, reloading
       </SectionPanel>
     </div>
     <div className="tf-page-column-side">
+      <SectionPanel title="分配负责人">
+        <form onSubmit={event => {
+          event.preventDefault()
+          if (busy || conflict) return
+          const value = new FormData(event.currentTarget).get('assignee_id')
+          if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return
+          assign.mutate({ assignee_id: value, version: task.version })
+        }}>
+          <label className="tf-field">负责人用户 ID<input name="assignee_id" required pattern="[1-9][0-9]*" inputMode="numeric" defaultValue={task.assignee_id ?? ''} disabled={busy} aria-describedby="assignee-help" /></label>
+          <p className="tf-inline-note" id="assignee-help">目标须同时属于当前团队和项目。自分配不发送通知。</p>
+          <button className="tf-button" type="submit" disabled={busy || conflict}>{assign.isPending ? '正在分配…' : '确认分配'}</button>
+          {assign.isError ? <p role="alert">分配失败：{assign.error.message}{conflict ? '，请重新加载最新版本。' : ''}</p> : null}
+          {assign.isSuccess ? <p role="status">负责人已更新。</p> : null}
+        </form>
+      </SectionPanel>
       <SectionPanel title="任务操作">
         <p className="tf-panel-copy">删除任务后无法从此列表恢复。</p>
         {confirmDelete ? <div role="group" aria-label="确认删除任务">

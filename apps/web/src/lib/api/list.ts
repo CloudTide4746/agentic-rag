@@ -38,6 +38,17 @@ let renewSession: (() => Promise<void>) | undefined;
 let refreshFlight: Promise<ApiResponse<AuthResp>> | undefined;
 let sessionController = new AbortController();
 const expiryListeners = new Set<() => void>();
+const credentialListeners = new Set<() => void>();
+
+/** Realtime adapters observe credential replacement without persisting tokens. */
+export function subscribeCredentials(listener: () => void): () => void {
+  credentialListeners.add(listener);
+  return () => { credentialListeners.delete(listener); };
+}
+export function realtimeCredential(): { token: string; expiresAt: number } | undefined {
+  return accessToken ? { token: accessToken, expiresAt: tokenExpiresAt } : undefined;
+}
+export async function prepareRealtimeSession(): Promise<void> { await prepareSession(); }
 
 type ApiEnvelope<T> = ApiResponse<T>;
 
@@ -235,6 +246,7 @@ function task(value: unknown): Task {
     status: string(v.status), priority: string(v.priority), due_date: optionalString(v.due_date),
     version: integer(v.version), created_at: string(v.created_at), updated_at: string(v.updated_at) };
 }
+export { task as decodeTask };
 
 function session(value: unknown): ChatSession {
   const v = record(value);
@@ -320,11 +332,13 @@ export function clearAccessToken(): void {
   refreshFlight = undefined;
   sessionController.abort();
   sessionController = new AbortController();
+  for (const listener of credentialListeners) listener();
 }
 
 export function acceptAuthSession(value: AuthResp): void {
   setAccessToken(value.token);
   tokenExpiresAt = Date.parse(value.expires_at);
+  for (const listener of credentialListeners) listener();
 }
 
 /** POST /api/v1/auth/register */

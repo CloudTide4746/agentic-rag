@@ -155,7 +155,7 @@ func (s *SessionService) Authenticate(ctx context.Context, token string) (*auth.
 	if session == nil || session.ID != claims.SessionID || !time.Now().Before(session.ExpiresAt) {
 		return nil, faults.ErrUnauthenticated
 	}
-	return &auth.Identity{UserID: claims.UserID, Username: claims.Username}, nil
+	return &auth.Identity{UserID: claims.UserID, Username: claims.Username, ExpiresAt: claims.ExpiresAt}, nil
 }
 
 func (s *SessionService) CurrentUser(ctx context.Context, token string) (*auth.User, error) {

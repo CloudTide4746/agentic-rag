@@ -9,6 +9,7 @@ import (
 
 	"teamflow/internal/infrastructure/faults"
 	"teamflow/internal/project"
+	projectaccess "teamflow/internal/project/access"
 	"teamflow/internal/project/service"
 
 	"gorm.io/gorm"
@@ -111,6 +112,9 @@ func (r *ProjectRepository) Update(ctx context.Context, id uint, fields map[stri
 // Delete 在同一事务中删除项目成员关系并软删除项目。
 func (r *ProjectRepository) Delete(ctx context.Context, id uint) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := (projectaccess.Access{}).Lock(tx, id); err != nil {
+			return err
+		}
 		if err := tx.Where("project_id = ?", id).Delete(&memberRecord{}).Error; err != nil {
 			return err
 		}

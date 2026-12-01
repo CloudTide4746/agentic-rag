@@ -60,7 +60,7 @@ Cookie 为 host-only、HttpOnly、SameSite=Lax、Path=/api/v1/auth，生产带 S
 
 YAML 解析复用仓库已经锁定的 `github.com/goccy/go-yaml v1.19.2`（MIT，Gin 现有依赖），仅提升为直接依赖；不引入 Viper、dotenv 框架或额外依赖版本。
 
-公开 Go API 契约见 `api/openapi.yaml`。`/api/v1` 保留 TeamFlow 路径，成功响应统一为 `{"data": ..., "request_id": "..."}`，错误统一为 `{"error":{"code":"...","message":"..."},"request_id":"..."}`。对外 ID 为字符串。任务更新必须带上读取时的 `version`；冲突时返回 409。团队/项目成员管理、任务状态和负责人专项操作，以及评论、附件、通知、WebSocket 不在当前迁移范围内。当前提供的是代码与空库 schema 迁移，不会自动复制旧 TeamFlow 数据。
+公开 Go API 契约见 `api/openapi.yaml`。`/api/v1` 保留 TeamFlow 路径，成功响应统一为 `{"data": ..., "request_id": "..."}`，错误统一为 `{"error":{"code":"...","message":"..."},"request_id":"..."}`。对外 ID 为字符串。任务更新与负责人分配必须带读取时的 `version`；冲突时返回 409。任务分配、通知收件箱与 WebSocket 代码已接入，真实基础设施验收尚待完成。团队/项目成员管理、任务状态流转、评论和附件仍不在本轮范围。不会自动复制旧 TeamFlow 数据。
 
 ## 聊天会话与问答
 

@@ -48,6 +48,11 @@ func main() {
 	}
 	// 延迟关闭资源
 	defer func() {
+		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := resources.StopRealtime(shutdown); err != nil {
+			logger.Error("realtime shutdown", zap.Error(err))
+		}
 		if err := resources.Redis.Close(); err != nil {
 			logger.Warn("close Redis client", zap.Error(err))
 		}
@@ -69,6 +74,11 @@ func main() {
 			logger.Error("server listen", zap.Error(err))
 		}
 	case <-ctx.Done():
+		realtimeCtx, realtimeCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := resources.StopRealtime(realtimeCtx); err != nil {
+			logger.Error("realtime drain", zap.Error(err))
+		}
+		realtimeCancel()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := server.Shutdown(shutdownCtx); err != nil {

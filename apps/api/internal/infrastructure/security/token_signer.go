@@ -54,14 +54,14 @@ func (s *JWTSigner) Parse(raw string) (*service.TokenClaims, error) {
 			return nil, fmt.Errorf("unexpected signing method: %v", token.Method.Alg())
 		}
 		return s.secret, nil
-	}, jwtlib.WithIssuer("agentic-rag"))
+	}, jwtlib.WithIssuer("agentic-rag"), jwtlib.WithExpirationRequired())
 	if err != nil {
 		return nil, err
 	}
 	if !token.Valid || claims.UserID == 0 {
 		return nil, errors.New("invalid token")
 	}
-	return &service.TokenClaims{UserID: claims.UserID, Username: claims.Username, SessionID: claims.SessionID}, nil
+	return &service.TokenClaims{UserID: claims.UserID, Username: claims.Username, SessionID: claims.SessionID, ExpiresAt: claims.ExpiresAt.Time}, nil
 }
 
 var _ service.TokenSigner = (*JWTSigner)(nil)

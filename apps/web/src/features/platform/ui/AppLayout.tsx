@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router'
 import './minimal.css'
 import { useAuth } from '../../auth'
+import { NotificationBell } from '../../notification'
 import { BaseButton } from '../../../shared/ui/BaseButton'
 
 export interface AppLayoutProps { children?: ReactNode }
@@ -92,6 +93,7 @@ export function AppLayout({ children }: AppLayoutProps) {
           <span>{preview ? '功能演示' : location.pathname === '/chat' ? '智能问答' : '协作平台'}</span>
         </div>
         <div className="tf-user-menu">{user ? <>
+          <NotificationBell userId={user.id} />
           <span title={user.username}>{user.nickname || user.username}</span>
           <BaseButton onClick={() => void logout()}>退出登录</BaseButton>
         </> : <Link className="tf-button" to="/login">登录</Link>}</div>

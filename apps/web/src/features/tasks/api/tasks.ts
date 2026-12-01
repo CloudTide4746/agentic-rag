@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ApiError, addTask, deleteTask, getProjectById, getTaskById, getTaskList, updateTask,
-  type CreateTaskReq, type Task, type UpdateTaskReq,
+  type CreateTaskReq, type Task, type UpdateTaskReq, request as apiRequest, decodeTask,
 } from '../../../lib/api/list'
 
 export const taskPageSize = 20
@@ -115,5 +115,17 @@ export function useTaskMutations(userId: string | undefined, teamId: number, pro
     },
     retry: false,
   })
-  return { create, update, remove }
+  const assign = useMutation({
+    mutationFn: (body: { assignee_id: string; version: number }) => request(async signal => {
+      if (!taskId) throw new Error('任务地址无效')
+      const response = await apiRequest(`/tasks/${taskId}/assignee`, { method: 'PATCH', signal, body: JSON.stringify(body) }, value => {
+        if (!value || typeof value !== 'object' || !('task' in value)) throw new TypeError('任务响应无效')
+        return decodeTask(value.task)
+      })
+      return response.data
+    }),
+    onSuccess: saved,
+    retry: false,
+  })
+  return { create, update, remove, assign }
 }

@@ -45,6 +45,9 @@ type Config struct {
 		BaseURL string `yaml:"base_url"`
 		Token   string `yaml:"internal_api_token"`
 	} `yaml:"agent"`
+	Messaging struct {
+		URL string `yaml:"url"`
+	} `yaml:"messaging"`
 }
 
 // Load 按进程环境变量、YAML、可选 .env 的优先级加载并校验配置。
@@ -129,6 +132,7 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		{"REDIS_PASSWORD", &cfg.Redis.Password}, {"JWT_SECRET", &cfg.JWT.Secret},
 		{"AGENT_BASE_URL", &cfg.Agent.BaseURL}, {"INTERNAL_API_TOKEN", &cfg.Agent.Token},
 		{"AUTH_ALLOWED_ORIGINS", &cfg.Auth.AllowedOrigins},
+		{"RABBITMQ_URL", &cfg.Messaging.URL},
 	} {
 		if value, ok := lookup(binding.key); ok {
 			*binding.value = value
@@ -153,6 +157,12 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 
 // validate 规范化并校验服务地址、数据库、Redis、JWT 和 Agent 配置。
 func (cfg *Config) validate() error {
+	if cfg.Messaging.URL != "" {
+		u, err := url.Parse(cfg.Messaging.URL)
+		if err != nil || (u.Scheme != "amqp" && u.Scheme != "amqps") || u.Hostname() == "" || u.User == nil || u.Path == "" || u.Path == "/" || u.RawQuery != "" || u.Fragment != "" {
+			return errors.New("RABBITMQ_URL must be an AMQP(S) URL with an explicit isolated vhost")
+		}
+	}
 	if cfg.Auth.AllowInsecureCookies && cfg.Server.GinMode == "release" {
 		return errors.New("insecure auth cookies are forbidden in release mode")
 	}

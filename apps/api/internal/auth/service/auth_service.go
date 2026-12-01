@@ -35,6 +35,7 @@ type TokenClaims struct {
 	UserID    uint
 	Username  string
 	SessionID string
+	ExpiresAt time.Time
 }
 
 type AuthService struct {

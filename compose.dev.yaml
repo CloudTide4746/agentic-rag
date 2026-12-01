@@ -17,6 +17,7 @@ services:
       - ./apps/api/migrations/0001_teamflow_core.up.sql:/docker-entrypoint-initdb.d/010-platform-core.sql:ro
       - ./apps/api/migrations/0002_chat_platform_sessions.up.sql:/docker-entrypoint-initdb.d/011-platform-chat.sql:ro
       - ./apps/api/migrations/0003_knowledge_base_bindings.up.sql:/docker-entrypoint-initdb.d/012-platform-knowledge.sql:ro
+      - ./apps/api/migrations/0004_reliable_notifications.up.sql:/docker-entrypoint-initdb.d/013-platform-notifications.sql:ro
       - ./scripts/mysql-init/020-agent.sh:/docker-entrypoint-initdb.d/020-agent.sh:ro
       - ./agentic_rag.sql:/opt/agentic-rag/agentic_rag.sql:ro
     healthcheck:
@@ -40,6 +41,25 @@ services:
       timeout: 3s
       retries: 10
 
+  rabbitmq:
+    image: rabbitmq:4.4.1-management
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: app
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_APP_PASSWORD:?Set RABBITMQ_APP_PASSWORD in .env.docker.local}
+      RABBITMQ_DEFAULT_VHOST: agentic-rag-dev
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
 volumes:
   mysql-data:
   redis-data:
+  rabbitmq-data:

@@ -12,6 +12,7 @@ import {
 import { AppLayout, type AppLayoutProps } from "../features/platform/index";
 import { LoginPage, RequireAuth } from "../features/auth";
 import { AppProviders } from './Providers';
+import { NotificationPage } from '../features/notification';
 
 const ChatPage = lazy(() => import("../features/chat/routes/ChatPage"));
 const KnowledgePage = lazy(
@@ -161,6 +162,7 @@ const routes: RouteObject[] = [
     ),
     path: "app",
     children: [
+      { path: 'notifications', element: <Page><NotificationPage /></Page> },
       {
         index: true,
         element: (

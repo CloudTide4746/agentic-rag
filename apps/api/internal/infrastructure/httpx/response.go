@@ -46,6 +46,8 @@ func WriteError(c *gin.Context, err error) {
 	}
 	status, code, message := http.StatusInternalServerError, "INTERNAL", "服务器内部错误"
 	switch {
+	case errors.Is(err, faults.ErrNotificationUnavailable):
+		status, code, message = http.StatusServiceUnavailable, "NOTIFICATION_UNAVAILABLE", "通知服务暂不可用，请重试"
 	case errors.Is(err, knowledge.ErrUnavailable):
 		status, code, message = http.StatusServiceUnavailable, "KNOWLEDGE_UNAVAILABLE", "知识库服务暂不可用；写入超时请先刷新核对结果"
 	case errors.Is(err, faults.ErrAuthUnavailable):
