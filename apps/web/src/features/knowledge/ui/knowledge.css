@@ -1,0 +1,14 @@
+.tf-knowledge-grid { display: grid; grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); gap: 22px; }
+.tf-kb-choice { display: grid; gap: 6px; width: 100%; padding: 12px; border: 1px solid var(--tf-line); border-radius: var(--tf-radius); text-align: left; }
+.tf-kb-choice[aria-pressed="true"] { border-color: var(--tf-brand); background: var(--tf-brand-soft); }
+.tf-kb-choice span, .tf-document-row p { font-size: 12px; color: var(--tf-muted); }
+.tf-document-row { display: flex; justify-content: space-between; gap: 20px; border-bottom: 1px solid var(--tf-line); padding: 18px 0; }
+.tf-document-row h3 { font-weight: 600; }
+.tf-status { display: inline-block; padding: 3px 8px; margin-top: 6px; border-radius: var(--tf-radius); background: var(--tf-brand-soft); color: var(--tf-brand-dark); font-size: 12px; }
+.tf-dialog { position: fixed; inset: 0; margin: auto; width: min(680px, calc(100vw - 32px)); max-height: calc(100dvh - 48px); overflow: auto; padding: 24px; border: 1px solid var(--tf-line); border-radius: var(--tf-radius); background: var(--tf-surface); color: var(--tf-text); }
+.tf-dialog::backdrop { background: rgb(20 38 31 / 35%); }
+.tf-dialog > * + * { margin-top: 20px; }
+.tf-dialog h2 { font-size: 20px; font-weight: 600; }
+.tf-dialog pre { overflow-wrap: anywhere; font-size: 13px; line-height: 1.7; }
+.tf-upload-area { border: 1px dashed var(--tf-brand); border-radius: var(--tf-radius); padding: 20px; }
+@media (max-width: 800px) { .tf-knowledge-grid { grid-template-columns: minmax(0, 1fr); } .tf-document-row { flex-direction: column; gap: 12px; } }

@@ -1,0 +1,18 @@
+.tf-notification-bell { display: inline-flex; align-items: center; gap: .4rem; color: var(--tf-text); text-decoration: none; min-height: 2.75rem; padding: .4rem .6rem; border-radius: var(--tf-radius); }
+.tf-notification-bell:hover { background: var(--tf-canvas); }
+.tf-notification-count { background: var(--tf-brand-dark); color: var(--tf-surface); padding: .1rem .4rem; border-radius: var(--tf-radius); font-variant-numeric: tabular-nums; }
+.tf-notification-header, .tf-notification-tools { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.tf-notification-header h1 { font-size: 1.75rem; font-weight: 650; }
+.tf-notification-header p, .tf-notification-tools p, .tf-notification-empty p { color: var(--tf-muted); margin-top: .4rem; }
+.tf-notification-tools { margin-block: 1.5rem 1rem; }
+.tf-notification-list { padding: 0; margin: 0; list-style: none; border-top: 1px solid var(--tf-line); }
+.tf-notification-list li { display: flex; align-items: center; gap: 1rem; padding: 1.25rem .75rem; border-bottom: 1px solid var(--tf-line); }
+.tf-notification-list .is-unread { background: var(--tf-surface); }
+.tf-notification-select { display: flex; padding: .75rem; }
+.tf-notification-content { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tf-notification-content p { margin: 0 0 .3rem; }
+.tf-notification-content a { color: var(--tf-brand-dark); text-underline-offset: .2em; }
+.tf-notification-content time { display: block; color: var(--tf-muted); font-size: .85rem; margin-top: .4rem; }
+.tf-notification-state { font-size: .8rem; color: var(--tf-muted); margin-left: .75rem; }
+.tf-notification-empty { padding-block: 3rem; text-align: center; }
+@media (max-width: 480px) { .tf-notification-list li { flex-wrap: wrap; gap: .4rem; } .tf-notification-list li > button { margin-left: 3rem; } }

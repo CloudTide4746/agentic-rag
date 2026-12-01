@@ -9,6 +9,7 @@ import (
 
 	"teamflow/internal/infrastructure/faults"
 	"teamflow/internal/team"
+	teamaccess "teamflow/internal/team/access"
 	"teamflow/internal/team/service"
 
 	"gorm.io/gorm"
@@ -113,6 +114,9 @@ func (r *TeamRepository) Update(ctx context.Context, id uint, fields map[string]
 // Delete 在同一事务中删除团队成员关系并软删除团队。
 func (r *TeamRepository) Delete(ctx context.Context, id uint) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := (teamaccess.Access{}).Lock(tx, id); err != nil {
+			return err
+		}
 		if err := tx.Where("team_id = ?", id).Delete(&memberRecord{}).Error; err != nil {
 			return fmt.Errorf("delete team memberships: %w", err)
 		}

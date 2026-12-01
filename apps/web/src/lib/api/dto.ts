@@ -103,6 +103,7 @@ export interface LoginReq {
 export interface AuthResp {
   token: string;
   user: User;
+  expires_at: string;
 }
 
 export interface CreateTeamReq {

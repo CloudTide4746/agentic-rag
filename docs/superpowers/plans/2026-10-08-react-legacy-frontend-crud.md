@@ -1,5 +1,7 @@
 # 旧版 Agentic RAG 前端迁移与手写 CRUD 实施计划
 
+> **历史计划，已被替代（2026-11-26）：** 当前用户要求将演示页面接成真实功能，后续实施以 [React 前端功能迁移计划](2026-11-26-React前端功能迁移计划.md) 为准。本文“仅接 health、业务 API 占位”的范围及测试编写步骤不再适用于本轮；保留正文仅供追溯。
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** 完成旧 Vue Agentic RAG 前端在 `apps/web` React 应用中的页面与交互迁移，手写知识库/文档、数据源配置、会话的 CRUD 前端逻辑；除 Go health 外，业务 API 保留明确的待接入占位。

@@ -32,8 +32,12 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: node node_modules/@playwright/test/cli.js install --with-deps chromium
-      - run: npm run test:e2e
+      - name: Install Chromium for E2E tests
+        if: ${{ hashFiles('apps/web/e2e/**/*.spec.*', 'apps/web/e2e/**/*.test.*') != '' }}
+        run: node node_modules/@playwright/test/cli.js install --with-deps chromium
+      - name: Run E2E tests
+        if: ${{ hashFiles('apps/web/e2e/**/*.spec.*', 'apps/web/e2e/**/*.test.*') != '' }}
+        run: npm run test:e2e
   api:
     name: API quality gate
     runs-on: ubuntu-latest

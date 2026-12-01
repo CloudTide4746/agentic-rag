@@ -29,11 +29,323 @@
       "description": "Task resource CRUD."
     },
     {
+      "name": "Notifications",
+      "description": "Recipient inbox filtered by current team, project and task access."
+    },
+    {
       "name": "Chat",
       "description": "Platform chat sessions. Go owns the platform mapping, authorization and lifecycle; the Python Agent runtime owns conversation content and is only reached through the internal AgentClient."
     }
   ],
   "paths": {
+    "/api/v1/tasks/{id}/assignee": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ID"
+        }
+      ],
+      "patch": {
+        "tags": [
+          "Tasks"
+        ],
+        "operationId": "assignTask",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Assign a task atomically with its durable event",
+        "description": "Requires active team membership and project owner/admin role. Target must belong to both team and project. Same assignee is a no-op; self assignment sends no notification. Rejected or conflicting writes produce no event.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "assignee_id",
+                  "version"
+                ],
+                "properties": {
+                  "assignee_id": {
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]*$"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated task or unchanged assignee",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskResponseEnvelope"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalError"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "listNotifications",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "List the caller's currently accessible notifications",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Page"
+          },
+          {
+            "$ref": "#/components/parameters/PageSize"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Visibility is applied before pagination and counting; newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/NotificationPage"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotificationUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/unread-count": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "countUnreadNotifications",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Count currently accessible unread notifications",
+        "responses": {
+          "200": {
+            "description": "Accessible unread count",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object",
+                          "required": [
+                            "count"
+                          ],
+                          "properties": {
+                            "count": {
+                              "type": "integer",
+                              "minimum": 0
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotificationUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/{id}/read": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ID"
+        }
+      ],
+      "put": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "readNotification",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Mark an owned and currently accessible notification read",
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotificationUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/read-batch": {
+      "put": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "readNotifications",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Atomically mark an explicit finite set read",
+        "description": "Every ID must be owned and currently accessible; any unavailable ID makes the whole request fail with 404. Already read IDs succeed without changing their read timestamp.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "ids"
+                ],
+                "properties": {
+                  "ids": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[1-9][0-9]*$"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "$ref": "#/components/responses/NotificationUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/ws": {
+      "get": {
+        "tags": [
+          "Notifications"
+        ],
+        "operationId": "notificationWebSocket",
+        "security": [],
+        "summary": "Upgrade and authenticate via a JSON v1 first frame",
+        "description": "Origin must exactly match AUTH_ALLOWED_ORIGINS. No query parameters. Within 5 seconds send {v:1,type:auth,access_token:string}; no business connection exists before JWT and current session validation. Receive ready, notification (data is Notification), or resync_required. No business ACK or replay. Each tab opens its own connection. Refresh through HTTP, close the old connection, reconnect and refresh the inbox. Inbound max 4 KiB; outbound max 16 KiB; oversized DTO uses resync_required. Close codes 4401 invalid/expired auth, 4403 invalid frame, 4429 quota/slow connection, 4503 dependency failure, 1001 shutdown. API instance limits: 100 pending (5 per peer IP), 1000 authenticated (5 per user).",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AuthOrigin"
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "WebSocket upgraded; authentication still required"
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "403": {
+            "description": "Origin rejected by the WebSocket upgrader"
+          },
+          "429": {
+            "$ref": "#/components/responses/ConnectionLimit"
+          }
+        }
+      }
+    },
     "/api/v1/auth/register": {
       "post": {
         "tags": [
@@ -41,6 +353,14 @@
         ],
         "operationId": "registerUser",
         "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFGuard"
+          },
+          {
+            "$ref": "#/components/parameters/AuthOrigin"
+          }
+        ],
         "summary": "Register a user",
         "requestBody": {
           "required": true,
@@ -80,6 +400,9 @@
           },
           "409": {
             "$ref": "#/components/responses/Conflict"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         }
       }
@@ -91,6 +414,14 @@
         ],
         "operationId": "loginUser",
         "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFGuard"
+          },
+          {
+            "$ref": "#/components/parameters/AuthOrigin"
+          }
+        ],
         "summary": "Log in and issue an access token",
         "requestBody": {
           "required": true,
@@ -105,6 +436,11 @@
         "responses": {
           "200": {
             "description": "Authenticated user and bearer token",
+            "headers": {
+              "Set-Cookie": {
+                "$ref": "#/components/headers/RefreshCookie"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -130,6 +466,174 @@
           },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "currentUser",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "summary": "Read the current enabled user",
+        "responses": {
+          "200": {
+            "description": "Current user; Cache-Control no-store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/User"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/refresh": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "refreshSession",
+        "security": [
+          {
+            "RefreshCookie": []
+          }
+        ],
+        "summary": "Rotate the refresh cookie and issue a 15-minute access token",
+        "description": "Absolute session expiry is 7 days from login. Concurrent use of the preceding credential within 5 seconds returns REFRESH_CONFLICT (409); later replay revokes that session. No cookie is changed on failure.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFGuard"
+          },
+          {
+            "$ref": "#/components/parameters/AuthOrigin"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Renewed session; Cache-Control no-store",
+            "headers": {
+              "Set-Cookie": {
+                "$ref": "#/components/headers/RefreshCookie"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "$ref": "#/components/schemas/LoginResponse"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "$ref": "#/components/responses/RefreshConflict"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/logout": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "operationId": "logoutSession",
+        "security": [],
+        "summary": "Revoke the cookie session and clear the cookie; already logged out is successful",
+        "description": "Uses an optional refresh cookie. Storage failure returns 503 and leaves the cookie for explicit retry. A replaced session cannot revoke the new login.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/CSRFGuard"
+          },
+          {
+            "$ref": "#/components/parameters/AuthOrigin"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revoked or already absent; refresh cookie expired",
+            "headers": {
+              "Set-Cookie": {
+                "$ref": "#/components/headers/RefreshCookie"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/SuccessEnvelope"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "data": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "503": {
+            "$ref": "#/components/responses/AuthUnavailable"
           }
         }
       }
@@ -1131,13 +1635,45 @@
   },
   "components": {
     "securitySchemes": {
+      "RefreshCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "teamflow_refresh"
+      },
       "BearerAuth": {
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT"
       }
     },
+    "headers": {
+      "RefreshCookie": {
+        "description": "Host-only HttpOnly SameSite=Lax cookie; Path=/api/v1/auth; Secure in production. Never exposed in JSON.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
     "parameters": {
+      "CSRFGuard": {
+        "name": "X-CSRF-Guard",
+        "in": "header",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "const": "1"
+        }
+      },
+      "AuthOrigin": {
+        "name": "Origin",
+        "in": "header",
+        "required": true,
+        "description": "Must exactly match a configured trusted origin.",
+        "schema": {
+          "type": "string",
+          "format": "uri"
+        }
+      },
       "ID": {
         "name": "id",
         "in": "path",
@@ -1180,6 +1716,56 @@
       }
     },
     "responses": {
+      "NotificationUnavailable": {
+        "description": "NOTIFICATION_UNAVAILABLE or AUTH_UNAVAILABLE; dependency failure, never a successful empty inbox",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "InternalError": {
+        "description": "INTERNAL; task transaction was not confirmed successful. Re-read the task before retrying an unknown write outcome.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "ConnectionLimit": {
+        "description": "CONNECTION_LIMIT; per-instance unauthenticated connection budget reached",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "AuthUnavailable": {
+        "description": "AUTH_UNAVAILABLE; authentication storage is unavailable, retry without treating it as logout",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "RefreshConflict": {
+        "description": "REFRESH_CONFLICT; concurrent rotation, bounded retry with the current cookie",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
       "Success": {
         "description": "Successful operation; the data field contains the route response.",
         "content": {
@@ -1312,6 +1898,160 @@
       }
     },
     "schemas": {
+      "WebSocketAuthFrame": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "v",
+          "type",
+          "access_token"
+        ],
+        "properties": {
+          "v": {
+            "type": "integer",
+            "const": 1
+          },
+          "type": {
+            "type": "string",
+            "const": "auth"
+          },
+          "access_token": {
+            "type": "string",
+            "minLength": 1,
+            "description": "In-memory access JWT; whole UTF-8 frame is limited to 4096 bytes"
+          }
+        }
+      },
+      "WebSocketServerFrame": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "v",
+              "type"
+            ],
+            "properties": {
+              "v": {
+                "type": "integer",
+                "const": 1
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "ready",
+                  "resync_required"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "v",
+              "type",
+              "data"
+            ],
+            "properties": {
+              "v": {
+                "type": "integer",
+                "const": 1
+              },
+              "type": {
+                "type": "string",
+                "const": "notification"
+              },
+              "data": {
+                "$ref": "#/components/schemas/Notification"
+              }
+            }
+          }
+        ]
+      },
+      "Notification": {
+        "type": "object",
+        "required": [
+          "id",
+          "event_id",
+          "type",
+          "title",
+          "task_id",
+          "project_id",
+          "team_id",
+          "created_at",
+          "read_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "event_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{16,64}$"
+          },
+          "type": {
+            "type": "string",
+            "const": "task.assigned.v1"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "task_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "project_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "team_id": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "read_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "NotificationPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Notification"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "page_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
       "SuccessEnvelope": {
         "type": "object",
         "required": [
@@ -1397,11 +2137,16 @@
         "type": "object",
         "required": [
           "token",
-          "user"
+          "user",
+          "expires_at"
         ],
         "properties": {
           "token": {
             "type": "string"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
           },
           "user": {
             "$ref": "#/components/schemas/User"

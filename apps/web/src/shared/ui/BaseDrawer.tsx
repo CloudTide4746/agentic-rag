@@ -1,2 +1,2 @@
-import { LegacyPlaceholder } from './LegacyPlaceholder'
-export function BaseDrawer() { return <LegacyPlaceholder /> }
+import { BaseModal, type BaseModalProps } from './BaseModal'
+export function BaseDrawer(props: BaseModalProps) { return <BaseModal {...props} /> }

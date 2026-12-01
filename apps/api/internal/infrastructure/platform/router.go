@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strings"
+	"sync"
 	"time"
 
 	authhandler "teamflow/internal/auth/handler"
@@ -15,10 +17,18 @@ import (
 	"teamflow/internal/infrastructure/config"
 	"teamflow/internal/infrastructure/httpx"
 	"teamflow/internal/infrastructure/middleware"
+	"teamflow/internal/infrastructure/realtime"
 	security "teamflow/internal/infrastructure/security"
+	knowledgehandler "teamflow/internal/knowledge/handler"
+	knowledgerepo "teamflow/internal/knowledge/repository"
+	knowledgeservice "teamflow/internal/knowledge/service"
+	"teamflow/internal/notification"
+	notificationhandler "teamflow/internal/notification/handler"
+	notificationrepo "teamflow/internal/notification/repository"
 	projecthandler "teamflow/internal/project/handler"
 	projectrepo "teamflow/internal/project/repository"
 	projectservice "teamflow/internal/project/service"
+	"teamflow/internal/task"
 	taskhandler "teamflow/internal/task/handler"
 	taskrepo "teamflow/internal/task/repository"
 	taskservice "teamflow/internal/task/service"
@@ -32,8 +42,9 @@ import (
 )
 
 type RouterResources struct {
-	SQLClose func() error
-	Redis    *redis.Client
+	SQLClose     func() error
+	Redis        *redis.Client
+	StopRealtime func(context.Context) error
 }
 
 // NewRouter 初始化基础设施并注入各模块依赖，注册业务路由及全局中间件。
@@ -66,13 +77,17 @@ func NewRouter(ctx context.Context, logger *zap.Logger, cfg config.Config) (*gin
 	}
 
 	//初始化服务层, 并注册路由, 并初始化中间件
-	var authApp authhandler.AuthHandler = authservice.NewAuthService(authrepo.NewUserRepository(db), authrepo.NewRedisSessions(redisClient), tokens)
+	var authApp authhandler.AuthHandler = authservice.NewSessionService(authrepo.NewUserRepository(db), authrepo.NewRedisSessions(redisClient), tokens)
 	teamService := teamservice.NewTeamService(teamrepo.NewTeamRepository(db))
 	projectService := projectservice.NewProjectService(projectrepo.NewProjectRepository(db), teamService)
 	taskService := taskservice.NewTaskService(taskrepo.NewTaskRepository(db), projectService)
 	// The chat module owns the platform session mapping only; Agent-owned
 	// conversation data stays behind AgentClient (ADR-0003).
 	var chats chathandler.ChatHandler = chatservice.NewChatService(chatrepo.NewSessionRepository(db), chatrepo.NewAgentClient(cfg.Agent.BaseURL, cfg.Agent.Token))
+	knowledgeApp := knowledgeservice.New(knowledgerepo.New(db), knowledgerepo.NewRuntime(cfg.Agent.BaseURL, cfg.Agent.Token))
+	notifications := notification.New(notificationrepo.New(db))
+	hub := realtime.NewHub()
+	gateway := realtime.NewGateway(hub, authApp, notifications, strings.Split(cfg.Auth.AllowedOrigins, ","))
 
 	//初始化路由
 	router := gin.New()
@@ -88,7 +103,7 @@ func NewRouter(ctx context.Context, logger *zap.Logger, cfg config.Config) (*gin
 	api := router.Group("/api/v1")
 
 	//注册路由
-	auth := authhandler.New(authApp)
+	auth := authhandler.New(authApp, authhandler.CookieConfig{AllowedOrigins: strings.Split(cfg.Auth.AllowedOrigins, ","), AllowInsecure: cfg.Auth.AllowInsecureCookies})
 	auth.Register(api)
 	protected := api.Group("")
 	protected.Use(middleware.Authenticate(authApp))
@@ -96,7 +111,31 @@ func NewRouter(ctx context.Context, logger *zap.Logger, cfg config.Config) (*gin
 	teamhandler.New(teamService).Register(protected)
 	projecthandler.New(projectService).Register(protected)
 	taskhandler.New(taskService).Register(protected)
+	taskhandler.RegisterAssignment(protected, task.NewAssignmentService(taskrepo.NewTaskRepository(db)))
+	notificationhandler.Register(protected, notifications)
+	api.GET("/ws", gateway.Handle)
 	chathandler.New(chats).Register(protected)
+	knowledgehandler.New(knowledgeApp).Register(protected)
 
-	return router, &RouterResources{SQLClose: sqlDB.Close, Redis: redisClient}, nil
+	liveCtx, cancelLive := context.WithCancel(ctx)
+	liveDone := make(chan struct{})
+	go func() {
+		defer close(liveDone)
+		(realtime.Broadcast{Redis: redisClient}).Subscribe(liveCtx, hub, logger)
+	}()
+	var stopOnce sync.Once
+	stopped := make(chan struct{})
+	stopRealtime := func(shutdown context.Context) error {
+		stopOnce.Do(func() {
+			cancelLive()
+			go func() { hub.Close(); hub.Wait(); <-liveDone; close(stopped) }()
+		})
+		select {
+		case <-stopped:
+			return nil
+		case <-shutdown.Done():
+			return shutdown.Err()
+		}
+	}
+	return router, &RouterResources{SQLClose: sqlDB.Close, Redis: redisClient, StopRealtime: stopRealtime}, nil
 }

@@ -18,7 +18,17 @@ cd apps/api
 go run ./cmd/api -config config.yaml
 ```
 
-完整环境变量样例见 `.env.example`。健康检查地址为 `GET /healthz`。API 只在 MySQL 与 Redis 均就绪、JWT 密钥满足长度要求时启动。用户密码使用 bcrypt；每个用户仅保留最近一次登录的 JWT，令牌与 Redis 会话均为两小时有效。
+完整环境变量样例见 `.env.example`。健康检查地址为 `GET /healthz`。API 只在 MySQL 与 Redis 均就绪、JWT 密钥满足长度要求时启动。用户密码使用 bcrypt；新运行时使用 15 分钟 JWT 和最长 7 天的刷新会话，同账号新登录替换旧会话。
+
+## 登录最小闭环
+
+浏览器通过同源 `/api/v1` 请求 Go，访问令牌只保存在内存；刷新页面通过 HttpOnly Cookie 恢复。`GET /auth/me` 读取当前用户，`POST /auth/refresh` 轮换刷新凭据，`POST /auth/logout` 原子撤销当前会话并清除 Cookie；以上路径均以 `/api/v1` 为前缀。注册成功后由用户登录，退出后旧令牌不能再访问业务接口。
+
+注册、登录、刷新及退出要求 `X-CSRF-Guard: 1` 和可信 `Origin`。本地配置允许 `http://127.0.0.1:5173`、`http://localhost:5173` 及对应 7800 API 地址；生产设置 `auth.allowed_origins` / `AUTH_ALLOWED_ORIGINS` 为实际 HTTPS Origin（逗号分隔），`auth.allow_insecure_cookies` / `AUTH_ALLOW_INSECURE_COOKIES` 保持 false。release 模式拒绝不安全 Cookie，不能直接沿用启用了 HTTP Cookie 的开发 YAML。
+
+Cookie 为 host-only、HttpOnly、SameSite=Lax、Path=/api/v1/auth，生产带 Secure。Redis `auth:v2:user:<id>` 只保存刷新摘要、会话标识和过期信息；不改业务表。401 表示会话无效，409 `REFRESH_CONFLICT` 表示轮换竞争，503 `AUTH_UNAVAILABLE` 表示认证依赖故障。退出 503 保留 Cookie 供显式重试，前端先清本地身份并禁止自动恢复。敏感写操作和问答不自动重放。
+
+本地仍使用前端 5173、Go 7800。新旧版本切换需重新登录；回滚时仅撤销本应用 v2 会话并清除对应 Cookie，不清数据库或全局 Redis。认证规则见 [ADR-0006](../../docs/adr/0006-登录会话恢复与统一浅色界面.md)。
 
 ## 配置加载
 
@@ -50,7 +60,7 @@ go run ./cmd/api -config config.yaml
 
 YAML 解析复用仓库已经锁定的 `github.com/goccy/go-yaml v1.19.2`（MIT，Gin 现有依赖），仅提升为直接依赖；不引入 Viper、dotenv 框架或额外依赖版本。
 
-公开 Go API 契约见 `api/openapi.yaml`。`/api/v1` 保留 TeamFlow 路径，成功响应统一为 `{"data": ..., "request_id": "..."}`，错误统一为 `{"error":{"code":"...","message":"..."},"request_id":"..."}`。对外 ID 为字符串。任务更新必须带上读取时的 `version`；冲突时返回 409。团队/项目成员管理、任务状态和负责人专项操作，以及评论、附件、通知、WebSocket 不在当前迁移范围内。当前提供的是代码与空库 schema 迁移，不会自动复制旧 TeamFlow 数据。
+公开 Go API 契约见 `api/openapi.yaml`。`/api/v1` 保留 TeamFlow 路径，成功响应统一为 `{"data": ..., "request_id": "..."}`，错误统一为 `{"error":{"code":"...","message":"..."},"request_id":"..."}`。对外 ID 为字符串。任务更新与负责人分配必须带读取时的 `version`；冲突时返回 409。任务分配、通知收件箱与 WebSocket 代码已接入，真实基础设施验收尚待完成。团队/项目成员管理、任务状态流转、评论和附件仍不在本轮范围。不会自动复制旧 TeamFlow 数据。
 
 ## 聊天会话与问答
 

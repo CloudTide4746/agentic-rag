@@ -2,29 +2,71 @@
 
 @theme {
   --font-sans: "Segoe UI", "Microsoft YaHei", sans-serif;
-  --color-brand: #22d3ee;
+  --color-brand: #167a69;
 }
 html {
-  color-scheme: dark;
-  background: gray;
+  color-scheme: light;
+  background: #f4f7f5;
 }
 body {
   margin: 0;
   min-width: 320px;
-  background: #080d16;
-  color: #e2e8f0;
+  background: var(--tf-canvas, #f4f7f5);
+  color: var(--tf-text, #202a29);
   font-family: var(--font-sans);
 }
 button {
   cursor: pointer;
 }
 button:disabled {
-  cursor: wait;
+  cursor: not-allowed;
 }
 :focus-visible {
-  outline: 3px solid #22d3ee;
+  outline: 3px solid var(--tf-brand, #167a69);
   outline-offset: 3px;
 }
 ::selection {
-  background: rgb(34 211 238 / 25%);
+  background: rgb(22 122 105 / 18%);
 }
+
+:where(.tf-app) :where(button) { min-height: 36px; border: 1px solid var(--tf-line); border-radius: 6px; background: var(--tf-surface); padding: 6px 12px; color: var(--tf-text); font: inherit; }
+:where(.tf-app) :where(button:hover:not(:disabled)) { border-color: var(--tf-brand); }
+:where(.tf-app) :where(button:disabled) { opacity: .55; }
+:where(.tf-app, .tf-auth-page) :where(input, textarea, select) { border: 1px solid var(--tf-line); border-radius: 6px; background: var(--tf-surface); padding: 10px 12px; color: var(--tf-text); font: inherit; }
+.tf-input { width: 100%; min-height: 44px; }
+.tf-auth-page { display: grid; min-height: 100dvh; place-items: center; padding: 24px; background: var(--tf-canvas); }
+.tf-auth-card { width: min(100%, 430px); border: 1px solid var(--tf-line); border-radius: 14px; padding: 32px; background: var(--tf-surface); box-shadow: 0 12px 40px rgb(26 57 48 / 5%); }
+.tf-auth-card h1 { margin: 18px 0 8px; font-size: 26px; font-weight: 650; }
+.tf-auth-card > p { color: var(--tf-muted); line-height: 1.7; }
+.tf-auth-eyebrow { margin-top: 18px; font-size: 11px; letter-spacing: .08em; }
+.tf-auth-card .tf-auth-footnote { margin-top: 24px; border-top: 1px solid var(--tf-line); padding-top: 16px; font-size: 12px; }
+.tf-password-field { display: flex; align-items: stretch; gap: 8px; margin-top: 4px; }
+.tf-password-field input { min-width: 0; }
+.tf-password-field button { flex-shrink: 0; }
+.tf-session-notice { margin: 12px 16px; border: 1px solid var(--tf-line); border-radius: 8px; padding: 12px 16px; background: var(--tf-brand-soft); color: var(--tf-text); font-size: 13px; line-height: 1.6; }
+.tf-auth-card .tf-session-notice { margin: 16px 0 0; }
+.tf-user-menu { display: flex; min-width: 0; align-items: center; gap: 12px; margin-left: auto; }
+.tf-user-menu > span { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tf-demo-navigation { margin-top: 22px; border-top: 1px solid var(--tf-line); padding-top: 14px; color: var(--tf-muted); font-size: 12px; }
+.tf-demo-navigation summary { cursor: pointer; padding: 8px 10px; }
+.tf-demo { color-scheme: dark; background: #080d16; color: #e2e8f0; }
+.tf-demo :where(button) { background: revert-layer; color: inherit; }
+.tf-chat { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 20px; align-items: start; min-height: 70vh; }
+.tf-chat > aside, .tf-chat-conversation { min-width: 0; border: 1px solid var(--tf-line); border-radius: var(--tf-radius); background: var(--tf-surface); padding: 18px; }
+.tf-chat h1, .tf-chat h2 { margin-bottom: 14px; font-size: 16px; font-weight: 650; }
+.tf-chat-sessions ul { display: grid; gap: 8px; margin: 16px 0; }
+.tf-chat-sessions li button { width: 100%; overflow-wrap: anywhere; text-align: left; }
+.tf-chat-sessions [aria-current] { border-color: var(--tf-brand); background: var(--tf-brand-soft); color: var(--tf-brand-dark); }
+.tf-chat-sessions nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; font-size: 12px; }
+.tf-message { display: grid; gap: 10px; border: 1px solid var(--tf-line); border-radius: 8px; padding: 16px; line-height: 1.75; overflow-wrap: anywhere; }
+.tf-message-user { background: var(--tf-brand-soft); }
+.tf-message > p:first-child { color: var(--tf-muted); font-size: 12px; }
+.tf-chat-conversation form { display: grid; gap: 10px; border-top: 1px solid var(--tf-line); padding-top: 18px; }
+.tf-chat-conversation textarea { resize: vertical; border-color: var(--tf-line); }
+.tf-chat-conversation form > p { color: var(--tf-muted); font-size: 12px; }
+.tf-chat-details { grid-column: 1 / -1; color: var(--tf-muted); font-size: 12px; }
+.tf-chat-details h2 { color: var(--tf-text); }
+[role="alert"] { color: var(--tf-danger); overflow-wrap: anywhere; }
+@media (min-width: 1450px) { .tf-chat { grid-template-columns: 200px minmax(0, 1fr) 250px; } .tf-chat-details { grid-column: auto; } }
+@media (max-width: 1000px) { .tf-chat { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 520px) { .tf-auth-page { padding: 16px; } .tf-auth-card { padding: 24px; } .tf-user-menu { gap: 6px; } .tf-user-menu > span { max-width: 72px; font-size: 12px; } .tf-user-menu button { padding: 6px 8px; font-size: 12px; } }

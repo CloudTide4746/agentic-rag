@@ -12,6 +12,7 @@ type User struct {
 }
 
 type Identity struct {
-	UserID   uint
-	Username string
+	UserID    uint
+	Username  string
+	ExpiresAt time.Time
 }
