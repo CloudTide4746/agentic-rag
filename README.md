@@ -42,12 +42,12 @@ Windows 使用 Docker Desktop 的 Linux 容器模式。首次启用 WSL / 虚拟
 本地 `.env.docker.local`（被 Git 忽略）配置 `MYSQL_ROOT_PASSWORD` 和 `MYSQL_APP_PASSWORD`；后者须与 `apps/api/.env` 中 `app` 用户的数据库密码一致，Python 的 `backend/.env` 使用对应的 MySQL 账号密码。
 
 ```powershell
-docker compose --env-file .env.docker.local -f compose.dev.yaml up -d --wait
+npm run infra:up
 ```
 
 Compose 固定 MySQL 8.4.9 和 Redis 7.4.12，端口仅绑定本机，数据保存到独立命名卷。
 空 MySQL 数据卷首次启动时，自动在 `agentic_rag_dev` 应用 Go 的三条现有迁移，并将根目录已有的 `agentic_rag.sql` 导入独立的 `agentic_rag` 库；须先准备此本地备份文件。已有数据卷不会再次导入或重新迁移，也不会自动写入演示账号。
-停止使用 `docker compose --env-file .env.docker.local -f compose.dev.yaml down`；保留数据卷，勿使用 `down -v`。
+停止使用 `npm run infra:down`；保留数据卷，勿使用 `down -v`。
 初始化失败时先查看 `docker compose --env-file .env.docker.local -f compose.dev.yaml logs mysql`，修正配置并检查已有表后再处理，不删除数据卷来掩盖失败。
 
 Elasticsearch 继续使用项目上一级目录的 `elasticsearch-9.5.4`；`backend/.env` 的 `ES_CA_CERT` 应指向该目录 `config/certs/http_ca.crt` 的实际绝对路径。

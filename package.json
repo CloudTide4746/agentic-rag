@@ -4,6 +4,8 @@
   "private": true,
   "description": "Workspace commands for the Agentic RAG monorepo.",
   "scripts": {
+    "infra:up": "docker compose --env-file .env.docker.local -f compose.dev.yaml up -d --wait",
+    "infra:down": "docker compose --env-file .env.docker.local -f compose.dev.yaml down",
     "web:dev": "npm --prefix apps/web run dev",
     "web:typecheck": "npm --prefix apps/web run typecheck",
     "web:test": "npm --prefix apps/web test",
